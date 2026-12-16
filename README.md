@@ -97,10 +97,10 @@ Cloudflare account, zone and token IDs.
    stack has no `terraform-<stack>.yml` workflow.
 2. **Merge to `main`.** The `Terraform <stack>` workflow of each stack whose
    Terraform files changed starts. A change to a script starts every stack's
-   (a change only to the scripts' tests in `scripts/tests/` starts none), and
-   a change to a module starts those of the stacks that use modules (today
-   `apps`). Every job runs in the stack's environment, which needs the owner's
-   approval:
+   (a change only to the scripts' tests in `scripts/tests/`, or only to a
+   stack's tests, starts none), and a change to a module starts those of the
+   stacks that use modules (today `apps`). Every job runs in the stack's
+   environment, which needs the owner's approval:
    1. Approve **Plan**. The plan appears in the run summary.
    2. If it has changes, approve **Apply** after reading it. Apply plans
       again, stops unless that plan matches the approved one, applies it,

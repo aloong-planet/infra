@@ -18,6 +18,10 @@
 # - Whether GitHub accepts the token: only the check before it is stored
 #   (docs/ops/releases-read-token.md) and each Worker's first run after the
 #   Apply, in its run record (agentshed's runbook), show it.
+# - That a change does not make the real provider replace a Worker: a changed
+#   script_name or account_id does, and the mock provider plans an update. The
+#   last run below shows only that moved.tf has the addresses. The Plan shows
+#   a replacement.
 # - That a failed precondition prints nothing of the token: Terraform's
 #   behaviour, seen by hand, not something a run can assert.
 
@@ -284,7 +288,7 @@ run "agentsheds_worker_alone" {
   }
 }
 
-run "agentsheds_worker_moves_and_is_not_created_again" {
+run "agentsheds_worker_moves_to_its_new_addresses" {
   command   = plan
   state_key = "agentshed_moves"
 
