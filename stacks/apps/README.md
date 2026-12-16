@@ -122,7 +122,8 @@ needs one in `release_mirrors` too. The entry itself writes nothing to the
 app's repository.
 
 agentshed is the first entry (agentshed ADR-0055, `docs/specs/download-count.md`,
-`download-count::REQ-011`).
+`download-count::REQ-011`), and justsnap the second (aloong-planet-home's
+[`docs/specs/justsnap-download-count.md`](https://github.com/aloong-planet/aloong-planet-home/blob/main/docs/specs/justsnap-download-count.md)).
 
 ### Adding a download count
 
@@ -130,6 +131,8 @@ agentshed is the first entry (agentshed ADR-0055, `docs/specs/download-count.md`
 2. Open a pull request, merge it, and approve Plan and then Apply in the
    `Terraform apps` run. The plan should add the new entry's token and its
    values in the two outputs, and change nothing else.
+3. Add the app's Worker to the `workers` stack (its README, "Adding a Worker
+   for another app"), in the same pull request or a later one.
 
 Removing an entry destroys that app's token. If the app has a Worker in the
 `workers` stack, remove that first: its plan fails once the entry is gone

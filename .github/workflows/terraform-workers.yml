@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - stacks/workers/**.tf
+      - '!stacks/workers/tests/**'
       - stacks/workers/.terraform.lock.hcl
       - scripts/**
       - '!scripts/tests/**'
@@ -38,8 +39,8 @@ jobs:
     # in the production environment, which the called jobs run in. Neither the
     # Cloudflare token nor REPO_SECRETS_TOKEN is passed: the stack deploys with
     # the Workers token it reads from apps' state. RELEASES_READ_TOKEN is the
-    # read-only GitHub token the stack binds to agentshed's download count
-    # Worker (agentshed ADR-0057); unpassed, it would be empty, and the Plan
+    # read-only GitHub token the stack binds to the download count Workers
+    # (agentshed ADR-0057); unpassed, it would be empty, and the Plan
     # fails on it.
     secrets:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

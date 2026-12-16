@@ -15,7 +15,7 @@ variable "cloudflare_account_id" {
 # workflow logs are public. The checks on it are preconditions on the Worker
 # in download-count.tf, which printed nothing of it in every case tried.
 variable "releases_read_token" {
-  description = "The read-only GitHub token agentshed's download count Worker reads GitHub's releases with (agentshed ADR-0057): the production environment's RELEASES_READ_TOKEN."
+  description = "The read-only GitHub token the download count Workers read GitHub's releases with (agentshed ADR-0057): the production environment's RELEASES_READ_TOKEN."
   type        = string
   sensitive   = true
 }

@@ -1,8 +1,8 @@
 # The read-only GitHub token
 
 The runbook of `RELEASES_READ_TOKEN`: what the token is, how long it may
-last, which Workers bind it, and how to renew it. Why agentshed's download
-count Worker reads GitHub's releases with a token, and never without one, is
+last, which Workers bind it, and how to renew it. Why the download count
+Workers read GitHub's releases with a token, and never without one, is
 agentshed ADR-0057
 (<https://github.com/aloong-planet/agentshed/blob/main/docs/adr/0057-download-count-reads-github-with-a-read-only-token.md>).
 
@@ -38,13 +38,14 @@ Worker's run at 09:31Z too, whose entry has `github` `ok`.
 | Worker | Binding | Its run record |
 |---|---|---|
 | agentshed's download count Worker (`stacks/workers/download-count.tf`) | The secret binding `RELEASES_READ_TOKEN` | <https://dl.agentshed.aloongplanet.com/stats/worker-runs.json>, read as agentshed's runbook says ("What a Worker run does", <https://github.com/aloong-planet/agentshed/blob/main/docs/ops/download-count.md#what-a-worker-run-does>) |
+| JustSnap's download count Worker (`stacks/workers/download-count.tf`) | The same | <https://dl.justsnap.aloongplanet.com/stats/worker-runs.json>, read the same way (JustSnap's runbook, <https://github.com/aloong-planet/aloong-planet-home/blob/main/docs/ops/justsnap-download-count.md>) |
 
 A new Worker that reads GitHub binds the same secret, and is added here.
 
 The `workers` stack's plan refuses the token empty or not alone
 (`stacks/workers/README.md`, "The read-only GitHub token"). Once a Worker
 runs with it, its run record shows when GitHub does not take it, and every
-run fails until the token is replaced: for the download count Worker, an
+run fails until the token is replaced: for a download count Worker, an
 entry with `github` `failed`.
 
 ## Renewing or replacing it
@@ -89,5 +90,5 @@ Before it expires, or once GitHub refuses it:
 
 5. Delete the old token on GitHub only once every Worker that binds it has
    read GitHub with the new one: its run record has an entry, from a run
-   after the Apply, whose read of GitHub succeeded. For the download count
+   after the Apply, whose read of GitHub succeeded. For a download count
    Worker, that entry has `github` `ok`.

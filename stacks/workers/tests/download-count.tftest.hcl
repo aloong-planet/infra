@@ -1,5 +1,5 @@
-# agentshed's download count Worker (download-count.tf), planned against a
-# mock Cloudflare provider and stand-ins for the apps stack's outputs. The
+# The download count Workers, agentshed's and JustSnap's (download-count.tf),
+# planned against a mock Cloudflare provider and stand-ins for the apps stack's outputs. The
 # modules are fetched for real from raw.githubusercontent.com at the pinned
 # commit, so these runs need the network. Expected hashes are the shasum of
 # each module at that commit, written out here rather than read from the
@@ -16,8 +16,12 @@
 #   RELEASES_READ_TOKEN to releases_read_token: a secret they do not pass
 #   arrives empty, which the empty-token run below shows the Plan refuses.
 # - Whether GitHub accepts the token: only the check before it is stored
-#   (docs/ops/releases-read-token.md) and the Worker's first run after the
+#   (docs/ops/releases-read-token.md) and each Worker's first run after the
 #   Apply, in its run record (agentshed's runbook), show it.
+# - That a change does not make the real provider replace a Worker: a changed
+#   script_name or account_id does, and the mock provider plans an update. The
+#   last run below shows only that moved.tf has the addresses. The Plan shows
+#   a replacement.
 # - That a failed precondition prints nothing of the token: Terraform's
 #   behaviour, seen by hand, not something a run can assert.
 
@@ -31,11 +35,16 @@ override_data {
       download_counts = {
         agentshed = {
           zone_id = "00000000000000000000000000000002"
-          bucket  = "stand-in-bucket"
+          bucket  = "stand-in-agentshed-bucket"
+        }
+        justsnap = {
+          zone_id = "00000000000000000000000000000003"
+          bucket  = "stand-in-justsnap-bucket"
         }
       }
       download_count_tokens = {
-        agentshed = "stand-in-analytics-token"
+        agentshed = "stand-in-agentshed-analytics-token"
+        justsnap  = "stand-in-justsnap-analytics-token"
       }
     }
   }
@@ -50,27 +59,27 @@ run "the_pinned_modules_are_deployed" {
   command = plan
 
   assert {
-    condition     = sha256(cloudflare_workers_script.download_count.content) == "d172a9a0993abbd2af60b2135004e2a46177602905150dcd69ced6db7ee7192e"
-    error_message = "The script's content is not workers/download-count/scripts/download-count-worker.mjs at the pinned aloong-planet-home commit."
+    condition     = alltrue([for w in cloudflare_workers_script.download_count : sha256(w.content) == "27039b5b78aef7048c4da6c826ed2d50e8c4276ad7075b4b7f7d331905780deb"])
+    error_message = "A script's content is not workers/download-count/scripts/download-count-worker.mjs at the pinned aloong-planet-home commit."
   }
 
   assert {
-    condition     = cloudflare_workers_script.download_count.main_module == "download-count-worker.mjs"
-    error_message = "The main module is not download-count-worker.mjs."
+    condition     = alltrue([for w in cloudflare_workers_script.download_count : w.main_module == "download-count-worker.mjs"])
+    error_message = "A main module is not download-count-worker.mjs."
   }
 
   assert {
-    condition     = keys(cloudflare_workers_script.download_count.files) == tolist(["download-count-core.mjs"])
-    error_message = "The script's other files are not exactly download-count-core.mjs, the name the main module imports."
+    condition     = alltrue([for w in cloudflare_workers_script.download_count : keys(w.files) == tolist(["download-count-core.mjs"])])
+    error_message = "A script's other files are not exactly download-count-core.mjs, the name the main module imports."
   }
 
   assert {
-    condition     = cloudflare_workers_script.download_count.files["download-count-core.mjs"].content_type == "application/javascript+module"
+    condition     = alltrue([for w in cloudflare_workers_script.download_count : w.files["download-count-core.mjs"].content_type == "application/javascript+module"])
     error_message = "download-count-core.mjs is not uploaded as an ES module."
   }
 
   assert {
-    condition     = sha256(base64decode(cloudflare_workers_script.download_count.files["download-count-core.mjs"].content_base64)) == "d868ac2cad6e9612fee5e91c09227439adc410c4c82fc5ce3c44dc832613eeeb"
+    condition     = alltrue([for w in cloudflare_workers_script.download_count : sha256(base64decode(w.files["download-count-core.mjs"].content_base64)) == "6c8b55b64c89d9c509fc49c9c86dd02be0d30ce872063cbacf876f318aeda1f9"])
     error_message = "download-count-core.mjs is not workers/download-count/scripts/download-count-core.mjs at the pinned aloong-planet-home commit."
   }
 }
@@ -109,45 +118,67 @@ run "a_fetched_core_module_with_other_content_is_refused" {
   ]
 }
 
-run "the_worker_is_bound_scheduled_and_kept_off_workers_dev" {
+run "each_worker_is_bound_to_its_own_app_scheduled_and_kept_off_workers_dev" {
   command = plan
 
   # Every binding by name, with its type and its bucket or text. Exactly these
-  # seven: ACCEPT_GAP_FROM is bound only while a gap is to be accepted.
+  # eight: ACCEPT_GAP_FROM is bound only while a gap is to be accepted.
   assert {
     condition = jsonencode({
-      for b in cloudflare_workers_script.download_count.bindings :
+      for b in cloudflare_workers_script.download_count["agentshed"].bindings :
       b.name => { type = b.type, value = b.type == "r2_bucket" ? b.bucket_name : b.text }
       }) == jsonencode({
-      BUCKET                 = { type = "r2_bucket", value = "stand-in-bucket" }
-      CF_ANALYTICS_API_TOKEN = { type = "secret_text", value = "stand-in-analytics-token" }
+      BUCKET                 = { type = "r2_bucket", value = "stand-in-agentshed-bucket" }
+      CF_ANALYTICS_API_TOKEN = { type = "secret_text", value = "stand-in-agentshed-analytics-token" }
       CF_ZONE_ID             = { type = "plain_text", value = "00000000000000000000000000000002" }
-      CORE_SHA256            = { type = "plain_text", value = "d868ac2cad6e9612fee5e91c09227439adc410c4c82fc5ce3c44dc832613eeeb" }
+      CORE_SHA256            = { type = "plain_text", value = "6c8b55b64c89d9c509fc49c9c86dd02be0d30ce872063cbacf876f318aeda1f9" }
       DOWNLOAD_HOST          = { type = "plain_text", value = "https://dl.agentshed.aloongplanet.com" }
       GITHUB_REPOSITORY      = { type = "plain_text", value = "aloong-planet/agentshed" }
+      PRODUCT_NAME           = { type = "plain_text", value = "Agentshed" }
       RELEASES_READ_TOKEN    = { type = "secret_text", value = "github_pat_stand_in_releases_token" }
     })
-    error_message = "The Worker's bindings are not exactly the seven of agentshed's runbook, with the apps stack's bucket, analytics token and zone, and the read-only GitHub token from releases_read_token."
+    error_message = "Agentshed's Worker's bindings are not exactly the eight of this stack's README, with the apps stack's bucket, analytics token and zone for agentshed, and the read-only GitHub token from releases_read_token."
   }
 
   assert {
-    condition     = cloudflare_workers_cron_trigger.download_count.script_name == "agentshed-download-count"
-    error_message = "The Cron Trigger is not on agentshed-download-count."
+    condition = jsonencode({
+      for b in cloudflare_workers_script.download_count["justsnap"].bindings :
+      b.name => { type = b.type, value = b.type == "r2_bucket" ? b.bucket_name : b.text }
+      }) == jsonencode({
+      BUCKET                 = { type = "r2_bucket", value = "stand-in-justsnap-bucket" }
+      CF_ANALYTICS_API_TOKEN = { type = "secret_text", value = "stand-in-justsnap-analytics-token" }
+      CF_ZONE_ID             = { type = "plain_text", value = "00000000000000000000000000000003" }
+      CORE_SHA256            = { type = "plain_text", value = "6c8b55b64c89d9c509fc49c9c86dd02be0d30ce872063cbacf876f318aeda1f9" }
+      DOWNLOAD_HOST          = { type = "plain_text", value = "https://dl.justsnap.aloongplanet.com" }
+      GITHUB_REPOSITORY      = { type = "plain_text", value = "aloong-planet/justsnap" }
+      PRODUCT_NAME           = { type = "plain_text", value = "JustSnap" }
+      RELEASES_READ_TOKEN    = { type = "secret_text", value = "github_pat_stand_in_releases_token" }
+    })
+    error_message = "JustSnap's Worker's bindings are not exactly the eight of this stack's README, with the apps stack's bucket, analytics token and zone for justsnap, and the read-only GitHub token from releases_read_token."
   }
 
   assert {
-    condition     = jsonencode([for s in cloudflare_workers_cron_trigger.download_count.schedules : s.cron]) == jsonencode(["31 * * * *"])
-    error_message = "The Worker is not scheduled at minute 31 of every hour, and only then."
+    condition = jsonencode({ for app, w in cloudflare_workers_script.download_count : app => w.script_name }) == jsonencode({
+      agentshed = "agentshed-download-count"
+      justsnap  = "justsnap-download-count"
+    })
+    error_message = "The Workers are not named agentshed-download-count and justsnap-download-count."
   }
 
   assert {
-    condition     = cloudflare_workers_script_subdomain.download_count.script_name == "agentshed-download-count"
-    error_message = "The workers.dev setting is not on agentshed-download-count."
+    condition = jsonencode({ for app, t in cloudflare_workers_cron_trigger.download_count : app => [t.script_name, [for s in t.schedules : s.cron]] }) == jsonencode({
+      agentshed = ["agentshed-download-count", ["31 * * * *"]]
+      justsnap  = ["justsnap-download-count", ["31 * * * *"]]
+    })
+    error_message = "The two Workers are not each scheduled at minute 31 of every hour, and only then."
   }
 
   assert {
-    condition     = cloudflare_workers_script_subdomain.download_count.enabled == false && cloudflare_workers_script_subdomain.download_count.previews_enabled == false
-    error_message = "The Worker or its previews are reachable on workers.dev."
+    condition = jsonencode({ for app, d in cloudflare_workers_script_subdomain.download_count : app => [d.script_name, d.enabled, d.previews_enabled] }) == jsonencode({
+      agentshed = ["agentshed-download-count", false, false]
+      justsnap  = ["justsnap-download-count", false, false]
+    })
+    error_message = "A Worker or its previews are reachable on workers.dev."
   }
 }
 
@@ -158,8 +189,8 @@ run "the_tokens_stay_sensitive" {
   command = plan
 
   assert {
-    condition     = issensitive(local.download_count_token)
-    error_message = "agentshed's analytics token, read from apps' state, is not sensitive: a plan would print it."
+    condition     = jsonencode({ for app, token in local.download_count_tokens : app => issensitive(token) }) == jsonencode({ agentshed = true, justsnap = true })
+    error_message = "An app's analytics token, read from apps' state, is not sensitive: a plan would print it."
   }
 
   assert {
@@ -243,4 +274,36 @@ run "a_releases_read_token_with_a_no_break_space_after_it_deploys_nothing" {
   expect_failures = [
     cloudflare_workers_script.download_count,
   ]
+}
+
+# agentshed's Worker was declared alone before JustSnap had one. An address it
+# does not move from is destroyed and created again at the new one, and a
+# resource to be created has no ID yet, so the IDs it had show that it moved, and
+# without its moved block the condition fails as an unknown value.
+run "agentsheds_worker_alone" {
+  state_key = "agentshed_moves"
+
+  module {
+    source = "./tests/alone"
+  }
+}
+
+run "agentsheds_worker_moves_to_its_new_addresses" {
+  command   = plan
+  state_key = "agentshed_moves"
+
+  assert {
+    condition     = cloudflare_workers_script.download_count["agentshed"].id == run.agentsheds_worker_alone.ids.script
+    error_message = "agentshed's Worker would be deleted and created again: moved.tf does not move its script."
+  }
+
+  assert {
+    condition     = cloudflare_workers_cron_trigger.download_count["agentshed"].id == run.agentsheds_worker_alone.ids.cron
+    error_message = "agentshed's Cron Trigger would be deleted and created again: moved.tf does not move it."
+  }
+
+  assert {
+    condition     = cloudflare_workers_script_subdomain.download_count["agentshed"].id == run.agentsheds_worker_alone.ids.workers_dev
+    error_message = "agentshed's workers.dev setting would be deleted and created again: moved.tf does not move it."
+  }
 }
