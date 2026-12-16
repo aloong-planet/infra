@@ -5,8 +5,8 @@ there are four. `apps` manages per-app resources: the R2 release mirrors that
 apps publish their formal releases to, the apps' landing pages, and read
 access to the zone's analytics for the apps that count their downloads. It
 also mints the token the `workers` stack deploys with. `workers` manages
-Cloudflare Workers that run on a schedule: today agentshed's download count
-Worker. `zone` manages the one setting of the shared `aloongplanet.com` zone
+Cloudflare Workers that run on a schedule: today the download count Workers of
+agentshed and JustSnap. `zone` manages the one setting of the shared `aloongplanet.com` zone
 that is under Terraform, its Browser Cache TTL. The `access` stack protects the voice assistant.
 
 ## Layout
@@ -48,7 +48,7 @@ named for what it does. It starts a new stack only when one of these holds:
 | Stack | Manages | Environment | State key |
 |---|---|---|---|
 | `apps` | Per-app resources: R2 release mirrors, landing pages and download counts' analytics tokens; the Workers deploy token | `production` | `infra/terraform.tfstate` |
-| `workers` | Scheduled Cloudflare Workers: today agentshed's download count Worker | `production` | `workers/terraform.tfstate` |
+| `workers` | Scheduled Cloudflare Workers: today the download count Workers of agentshed and JustSnap | `production` | `workers/terraform.tfstate` |
 | `zone` | Settings of the shared `aloongplanet.com` zone: today only its Browser Cache TTL | `production` | `zone/terraform.tfstate` |
 | `access` | Voice assistant self-hosted Access application | `production` | `access/terraform.tfstate` |
 
@@ -170,7 +170,7 @@ are documented in `stacks/access/README.md`. Plan this stack through its workflo
 
 The environment also holds `RELEASES_READ_TOKEN`,
 the read-only GitHub token (agentshed ADR-0057) that the `workers` stack
-binds to agentshed's download count Worker. It is a fine-grained PAT on the
+binds to the download count Workers. It is a fine-grained PAT on the
 owner's account, read-only on public repositories and with no permissions,
 and Terraform does not create it. Its runbook,
 `docs/ops/releases-read-token.md`, stores it straight into the environment

@@ -1,8 +1,11 @@
-# agentshed's download count Worker (agentshed ADR-0056,
-# docs/specs/download-count.md, download-count::REQ-011): every hour it runs the
-# download count's core over its binding to agentshed's release bucket and
-# writes the statistics file. What it writes, and how to read its runs, is in
-# agentshed's docs/ops/download-count.md, "What a Worker run does".
+# The download count Workers, one for each app in download_count_workers: every
+# hour each runs the download count's core over its binding to its app's release
+# bucket and writes the app's statistics file there. They run the same two
+# modules, and their bindings tell them apart. What a run writes, and how to
+# read it, is in agentshed's docs/ops/download-count.md, "What a Worker run
+# does" (agentshed ADR-0056, docs/specs/download-count.md,
+# download-count::REQ-011); what is JustSnap's own is in aloong-planet-home's
+# docs/ops/justsnap-download-count.md and docs/specs/justsnap-download-count.md.
 #
 # The modules are aloong-planet-home's (workers/download-count, agentshed
 # ADR-0058), deployed from the commit pinned below and checked against their
@@ -11,25 +14,44 @@
 # in one pull request (this stack's README).
 
 locals {
-  home_commit = "8c5d8c696fcfb7070ff39cb301d72076cdfb8338"
+  home_commit = "8a97fadcb3c73d4fe229dd4d80622047eccc165c"
 
   # Keyed by the name each module is uploaded under, which is the name the
   # main module imports the core by.
   download_count_modules = {
     "download-count-worker.mjs" = {
       path   = "workers/download-count/scripts/download-count-worker.mjs"
-      sha256 = "d172a9a0993abbd2af60b2135004e2a46177602905150dcd69ced6db7ee7192e"
+      sha256 = "27039b5b78aef7048c4da6c826ed2d50e8c4276ad7075b4b7f7d331905780deb"
     }
     "download-count-core.mjs" = {
       path   = "workers/download-count/scripts/download-count-core.mjs"
-      sha256 = "d868ac2cad6e9612fee5e91c09227439adc410c4c82fc5ce3c44dc832613eeeb"
+      sha256 = "6c8b55b64c89d9c509fc49c9c86dd02be0d30ce872063cbacf876f318aeda1f9"
     }
   }
 
-  download_count_settings = data.terraform_remote_state.apps.outputs.download_counts["agentshed"]
+  # Keyed by app, as apps' outputs are. product_name is what the names of the
+  # app's disk images start with: the Worker counts those alone, and fails
+  # every run without it.
+  download_count_workers = {
+    agentshed = {
+      product_name  = "Agentshed"
+      repository    = "aloong-planet/agentshed"
+      download_host = "https://dl.agentshed.aloongplanet.com"
+    }
+    justsnap = {
+      product_name  = "JustSnap"
+      repository    = "aloong-planet/justsnap"
+      download_host = "https://dl.justsnap.aloongplanet.com"
+    }
+  }
+
+  download_count_settings = data.terraform_remote_state.apps.outputs.download_counts
 
   # Sensitive again: apps' state does not keep the mark (apps.tf).
-  download_count_token = sensitive(data.terraform_remote_state.apps.outputs.download_count_tokens["agentshed"])
+  download_count_tokens = {
+    for app in keys(local.download_count_workers) :
+    app => sensitive(data.terraform_remote_state.apps.outputs.download_count_tokens[app])
+  }
 }
 
 data "http" "download_count_module" {
@@ -53,8 +75,10 @@ data "http" "download_count_module" {
 }
 
 resource "cloudflare_workers_script" "download_count" {
+  for_each = local.download_count_workers
+
   account_id  = var.cloudflare_account_id
-  script_name = "agentshed-download-count"
+  script_name = "${each.key}-download-count"
 
   main_module = "download-count-worker.mjs"
   content     = data.http.download_count_module["download-count-worker.mjs"].response_body
@@ -68,24 +92,26 @@ resource "cloudflare_workers_script" "download_count" {
   compatibility_date = "2026-11-01"
 
   # The settings agentshed's runbook lists. ACCEPT_GAP_FROM is added only by a
-  # pull request that accepts a stalled count's gap, and removed by the next.
-  # RELEASES_READ_TOKEN is the read-only GitHub token the Worker reads GitHub's
-  # releases with (agentshed ADR-0057), from the production environment.
+  # pull request that accepts a stalled count's gap, for that app's Worker
+  # alone, and removed by the next (this stack's README, "Accepting a gap").
+  # RELEASES_READ_TOKEN, the same for every Worker, is the read-only GitHub
+  # token the Worker reads GitHub's releases with (agentshed ADR-0057), from the
+  # production environment.
   bindings = [
     {
       name        = "BUCKET"
       type        = "r2_bucket"
-      bucket_name = local.download_count_settings.bucket
+      bucket_name = local.download_count_settings[each.key].bucket
     },
     {
       name = "CF_ANALYTICS_API_TOKEN"
       type = "secret_text"
-      text = local.download_count_token
+      text = local.download_count_tokens[each.key]
     },
     {
       name = "CF_ZONE_ID"
       type = "plain_text"
-      text = local.download_count_settings.zone_id
+      text = local.download_count_settings[each.key].zone_id
     },
     {
       # Recorded in every run.
@@ -96,12 +122,17 @@ resource "cloudflare_workers_script" "download_count" {
     {
       name = "DOWNLOAD_HOST"
       type = "plain_text"
-      text = "https://dl.agentshed.aloongplanet.com"
+      text = each.value.download_host
     },
     {
       name = "GITHUB_REPOSITORY"
       type = "plain_text"
-      text = "aloong-planet/agentshed"
+      text = each.value.repository
+    },
+    {
+      name = "PRODUCT_NAME"
+      type = "plain_text"
+      text = each.value.product_name
     },
     {
       name = "RELEASES_READ_TOKEN"
@@ -135,21 +166,25 @@ resource "cloudflare_workers_script" "download_count" {
 }
 
 # Minute 31, so that each run counts to the last full hour (agentshed's
-# runbook, "What a Worker run does"); the Download count workflow, its
-# watchdog, reads the file at minute 47.
+# runbook, "What a Worker run does"); each app's watchdog, a workflow in
+# agentshed and one in aloong-planet-home, reads the file at minute 47.
 resource "cloudflare_workers_cron_trigger" "download_count" {
+  for_each = local.download_count_workers
+
   account_id  = var.cloudflare_account_id
-  script_name = cloudflare_workers_script.download_count.script_name
+  script_name = cloudflare_workers_script.download_count[each.key].script_name
 
   schedules = [{
     cron = "31 * * * *"
   }]
 }
 
-# Off: the Worker runs only on its Cron Trigger and answers no request.
+# Off: each Worker runs only on its Cron Trigger and answers no request.
 resource "cloudflare_workers_script_subdomain" "download_count" {
+  for_each = local.download_count_workers
+
   account_id       = var.cloudflare_account_id
-  script_name      = cloudflare_workers_script.download_count.script_name
+  script_name      = cloudflare_workers_script.download_count[each.key].script_name
   enabled          = false
   previews_enabled = false
 }

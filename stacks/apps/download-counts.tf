@@ -11,6 +11,11 @@ locals {
     # Its download host, dl.agentshed.aloongplanet.com, is in this zone
     # (release-mirrors.tf).
     agentshed = {}
+
+    # aloong-planet-home docs/specs/justsnap-download-count.md
+    # (justsnap-download-count::REQ-002). Its download host,
+    # dl.justsnap.aloongplanet.com, is in this zone too.
+    justsnap = {}
   }
 }
 
