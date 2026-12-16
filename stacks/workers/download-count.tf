@@ -91,7 +91,8 @@ resource "cloudflare_workers_script" "download_count" {
 
   compatibility_date = "2026-11-01"
 
-  # The settings agentshed's runbook lists. ACCEPT_GAP_FROM is added only by a
+  # The settings agentshed's runbook lists, and PRODUCT_NAME
+  # (justsnap-download-count's spec). ACCEPT_GAP_FROM is added only by a
   # pull request that accepts a stalled count's gap, for that app's Worker
   # alone, and removed by the next (this stack's README, "Accepting a gap").
   # RELEASES_READ_TOKEN, the same for every Worker, is the read-only GitHub

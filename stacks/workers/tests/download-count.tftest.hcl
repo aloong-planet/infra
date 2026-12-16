@@ -18,8 +18,6 @@
 # - Whether GitHub accepts the token: only the check before it is stored
 #   (docs/ops/releases-read-token.md) and each Worker's first run after the
 #   Apply, in its run record (agentshed's runbook), show it.
-# - That agentshed's Worker moves to its address in moved.tf and is not created
-#   again: a run starts from an empty state, so only the Plan shows it.
 # - That a failed precondition prints nothing of the token: Terraform's
 #   behaviour, seen by hand, not something a run can assert.
 
@@ -135,7 +133,7 @@ run "each_worker_is_bound_to_its_own_app_scheduled_and_kept_off_workers_dev" {
       PRODUCT_NAME           = { type = "plain_text", value = "Agentshed" }
       RELEASES_READ_TOKEN    = { type = "secret_text", value = "github_pat_stand_in_releases_token" }
     })
-    error_message = "Agentshed's Worker's bindings are not exactly the eight of its runbook, with the apps stack's bucket, analytics token and zone for agentshed, and the read-only GitHub token from releases_read_token."
+    error_message = "Agentshed's Worker's bindings are not exactly the eight of this stack's README, with the apps stack's bucket, analytics token and zone for agentshed, and the read-only GitHub token from releases_read_token."
   }
 
   assert {
@@ -152,7 +150,7 @@ run "each_worker_is_bound_to_its_own_app_scheduled_and_kept_off_workers_dev" {
       PRODUCT_NAME           = { type = "plain_text", value = "JustSnap" }
       RELEASES_READ_TOKEN    = { type = "secret_text", value = "github_pat_stand_in_releases_token" }
     })
-    error_message = "JustSnap's Worker's bindings are not exactly the eight of its runbook, with the apps stack's bucket, analytics token and zone for justsnap, and the read-only GitHub token from releases_read_token."
+    error_message = "JustSnap's Worker's bindings are not exactly the eight of this stack's README, with the apps stack's bucket, analytics token and zone for justsnap, and the read-only GitHub token from releases_read_token."
   }
 
   assert {
@@ -272,4 +270,36 @@ run "a_releases_read_token_with_a_no_break_space_after_it_deploys_nothing" {
   expect_failures = [
     cloudflare_workers_script.download_count,
   ]
+}
+
+# agentshed's Worker was declared alone before JustSnap had one. An address it
+# does not move from is destroyed and created again at the new one, and a
+# resource to be created has no ID yet, so the IDs it had show that it moved, and
+# without its moved block the condition fails as an unknown value.
+run "agentsheds_worker_alone" {
+  state_key = "agentshed_moves"
+
+  module {
+    source = "./tests/alone"
+  }
+}
+
+run "agentsheds_worker_moves_and_is_not_created_again" {
+  command   = plan
+  state_key = "agentshed_moves"
+
+  assert {
+    condition     = cloudflare_workers_script.download_count["agentshed"].id == run.agentsheds_worker_alone.ids.script
+    error_message = "agentshed's Worker would be deleted and created again: moved.tf does not move its script."
+  }
+
+  assert {
+    condition     = cloudflare_workers_cron_trigger.download_count["agentshed"].id == run.agentsheds_worker_alone.ids.cron
+    error_message = "agentshed's Cron Trigger would be deleted and created again: moved.tf does not move it."
+  }
+
+  assert {
+    condition     = cloudflare_workers_script_subdomain.download_count["agentshed"].id == run.agentsheds_worker_alone.ids.workers_dev
+    error_message = "agentshed's workers.dev setting would be deleted and created again: moved.tf does not move it."
+  }
 }

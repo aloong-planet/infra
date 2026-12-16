@@ -151,4 +151,5 @@ Whether GitHub accepts the read-only token shows only in the check its
 runbook makes before the token is stored (`docs/ops/releases-read-token.md`)
 and in each Worker's run record after the Apply. `moved.tf` keeps agentshed's
 Worker, which was declared alone before JustSnap had one, from being created
-again; only a Plan against the real state shows that.
+again. The tests check that from a state that holds it at its old addresses
+(`tests/alone/`); the Plan shows it for the real one.
